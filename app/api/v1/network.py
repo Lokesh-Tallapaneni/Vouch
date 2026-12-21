@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from veloce import Router
+from fastapi import APIRouter
 
 from app.api.dependencies import NetworkServiceDep
 from app.schemas.common import ERROR_RESPONSES
 from app.schemas.network import BrokerResponse, BusFactorRiskResponse
 
-router = Router(prefix="/network", tags=["network"])
+router = APIRouter(prefix="/network", tags=["network"])
 
 
 @router.get(

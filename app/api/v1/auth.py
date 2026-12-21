@@ -6,18 +6,19 @@ in exactly one place: `_COOKIE_FLAGS` below, shared by both `set_cookie` and
 over plain HTTP) and SameSite=Lax (not attached to cross-site POSTs, which is
 the first of the two CSRF defences; the token is the second).
 
-Sharing the flags is not just tidiness: veloce's own `delete_cookie` docstring
-warns that a browser only treats a deletion as replacing the original cookie
-if Path, Domain, Secure and SameSite all match what it was set with -- a
+Sharing the flags is not just tidiness: a browser only treats a deletion as
+replacing the original cookie if Path, Domain, Secure and SameSite all match
+what it was set with -- a
 mismatched clear leaves the original, authenticated cookie alive alongside a
 second, harmless one.
 """
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import Literal, TypedDict
 
-from veloce import JSONResponse, Response, Router
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse, Response
 
 from app.api.dependencies import AccountServiceDep, CurrentAccount, PersonServiceDep, SettingsDep
 from app.core.security import SESSION_COOKIE_NAME, issue_session_token
@@ -26,7 +27,7 @@ from app.schemas.auth import AccountResponse, LoginRequest, RegisterRequest
 from app.schemas.common import AUTH_RESPONSES, ERROR_RESPONSES, ErrorResponse
 from app.services.person_service import PersonService
 
-router = Router(prefix="/auth", tags=["auth"])
+router = APIRouter(prefix="/auth", tags=["auth"])
 
 _COOKIE_MAX_AGE_SECONDS = 24 * 60 * 60
 
@@ -39,7 +40,7 @@ class _CookieFlags(TypedDict):
     path: str
     httponly: bool
     secure: bool
-    samesite: str
+    samesite: Literal["lax"]
 
 
 #: The one place the cookie's browser-facing attributes are decided. Passed

@@ -2,7 +2,7 @@
 
 Async, deliberately
 -------------------
-Veloce is an ASGI framework, so route handlers run on an event loop. The
+FastAPI is an ASGI framework, so route handlers run on an event loop. The
 *synchronous* neo4j driver does blocking socket I/O; calling it from a coroutine
 stalls the entire loop for the duration of every query, and one slow traversal
 freezes every other in-flight request. So this module uses

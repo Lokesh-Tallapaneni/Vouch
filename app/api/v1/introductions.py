@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from veloce import Router
+from fastapi import APIRouter
 
 from app.api.dependencies import ReferralServiceDep, ViewerId
 from app.schemas.common import ERROR_RESPONSES
 from app.schemas.referral import IntroductionRouteResponse
 
-router = Router(prefix="/introductions", tags=["introductions"])
+router = APIRouter(prefix="/introductions", tags=["introductions"])
 
 
 @router.get(

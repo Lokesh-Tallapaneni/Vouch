@@ -20,11 +20,12 @@ mistake: a brief database blip then restart-loops a perfectly good application.
 
 from __future__ import annotations
 
-from veloce import JSONResponse, Router
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
 from app.api.dependencies import GraphDep
 
-router = Router(tags=["system"])
+router = APIRouter(tags=["system"])
 
 
 @router.get("/health", include_in_schema=False)

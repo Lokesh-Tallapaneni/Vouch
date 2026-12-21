@@ -7,34 +7,29 @@ do next -- never a stack trace, a driver class name, or a Cypher fragment.
 
 Registering on the base :class:`~app.core.exceptions.VouchError` catches every
 subclass, including ones defined outside ``app.core.exceptions`` (an account
-service, say) -- Veloce's dispatcher walks the raised exception's MRO looking
-for a registered handler, so a base-class registration is not a guess about
-framework behaviour but the documented mechanism.
+service, say): Starlette looks a handler up along the raised exception's MRO.
 
-That same MRO walk is why this module also registers a handler on
-``HTTPException``, not just ``VouchError`` and ``Exception``.
-``HTTPException.__mro__`` includes ``Exception`` -- Veloce's own control-flow
-exceptions descend from it, e.g. ``require_account`` raising 401 and a
-malformed request body raising ``RequestValidationError`` (422) -- so a
-catch-all registered on bare ``Exception`` would otherwise intercept those
-too and turn a deliberate, well-formed response into an opaque 500. Confirmed
-against ``veloce/app/dispatch.py``'s dispatch loop, not assumed: it catches
-``HTTPException`` first and looks up a handler by walking *that* exception's
-MRO, so the most specific registration -- ``HTTPException`` itself, here --
-wins over the broader ``Exception`` handler.
+Three handlers are registered on the app: ``VouchError``, Starlette's
+``HTTPException`` (which FastAPI's own subclasses and the router's 404/405
+use) and ``RequestValidationError``. The fourth, for anything unexpected, is
+``handle_unexpected_error``, which ``app.main`` installs through
+``CatchAllMiddleware`` rather than as an ``Exception`` handler: Starlette runs
+an ``Exception`` handler outside every middleware, where the response would
+lose its request id and security headers.
 
 Every response also carries ``reference``: the id ``RequestIDMiddleware``
-(registered in ``create_app()``, ahead of these handlers in the pipeline)
 already minted for the request, so a user hitting an error has something
-short to quote when reporting it, and a log line -- ``vouch.errors`` below,
-or a query timing line -- can be traced back to the exact request that
-triggered it without needing a timestamp match.
+short to quote when reporting it, and a log line can be traced back to the
+exact request that triggered it.
 """
 
 from __future__ import annotations
 
-from veloce import JSONResponse, Request, Response, Veloce
-from veloce.exceptions import HTTPException
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+from starlette.exceptions import HTTPException
 
 from app.core.exceptions import VouchError
 from app.core.logging import get_logger
@@ -59,12 +54,16 @@ _HEADINGS: dict[int, str] = {
 def _error_body(detail: object, request: Request) -> dict[str, object]:
     """Shared shape for every error response: what happened, and what to quote.
 
-    ``request.state`` is empty (not missing) if ``RequestIDMiddleware`` was
-    somehow never registered -- ``.get`` returns ``None`` rather than raising,
-    so a misconfigured middleware stack degrades to no reference instead of a
-    second, unrelated 500 while handling the first one.
+    The reference is ``None`` rather than an ``AttributeError`` if
+    ``RequestIDMiddleware`` was somehow never registered, so a misconfigured
+    middleware stack degrades to no reference instead of a second, unrelated
+    500 while handling the first one.
     """
-    return {"detail": detail, "reference": request.state.get("request_id")}
+    return {"detail": detail, "reference": _reference(request)}
+
+
+def _reference(request: Request) -> str | None:
+    return getattr(request.state, "request_id", None)
 
 
 def _wants_html(request: Request) -> bool:
@@ -100,14 +99,14 @@ def _render(request: Request, *, status: int, heading: str, message: object) -> 
     from app.web.templating import templates
 
     return templates.TemplateResponse(
+        request,
         "error.html",
         {
-            "request": request,
             "current_account": None,
             "current_account_name": None,
             "heading": heading,
             "message": message,
-            "reference": request.state.get("request_id"),
+            "reference": _reference(request),
         },
         status_code=status,
     )
@@ -134,28 +133,19 @@ async def handle_vouch_error(request: Request, exc: VouchError) -> Response:
 
 
 async def handle_http_exception(request: Request, exc: HTTPException) -> Response:
-    """Preserve Veloce's own status code and detail for a framework exception.
+    """Keep a framework exception's own status code, detail and headers.
 
-    Not a hand-rolled reimplementation for its own sake: with no handler
-    registered here at all, Veloce answers an ``HTTPException`` this same way
-    by default. Registering this is purely defensive, to stop the broader
-    ``Exception`` handler below from shadowing that default (see the module
-    docstring). Deliberately does not delegate back into the app's own
-    ``handle_http_exception`` method -- that method re-runs the same MRO
-    lookup that found *this* handler, which would recurse.
-
-    ``exc.errors`` carries the structured per-field list on a
-    ``RequestValidationError``; anything else has only ``exc.detail``, a
-    string. Both are already public-safe -- the framework raises these from
-    known, deliberate call sites, never from an internal failure.
+    Covers ``require_account``'s deliberate 401, the router's 404 for an
+    unknown path and 405 for a wrong method, so those get the app's error
+    envelope (and, for a browser, the HTML error page) instead of
+    Starlette's bare ``{"detail": ...}``.
     """
     if exc.status_code >= 500:
         log.error("%s on %s: %s", type(exc).__name__, request.url.path, exc.detail)
     else:
         log.info("%s on %s", type(exc).__name__, request.url.path)
-    structured = getattr(exc, "errors", None)
-    detail = structured if structured is not None else (exc.detail or "Error")
-    if _wants_html(request) and not isinstance(detail, list):
+    detail = exc.detail or "Error"
+    if _wants_html(request):
         response = _render(
             request,
             status=exc.status_code,
@@ -167,6 +157,26 @@ async def handle_http_exception(request: Request, exc: HTTPException) -> Respons
     return JSONResponse(
         _error_body(detail, request), status_code=exc.status_code, headers=exc.headers
     )
+
+
+async def handle_validation_error(request: Request, exc: RequestValidationError) -> Response:
+    """A malformed request: 422 with the per-field list, always as JSON.
+
+    The list is structured data a client codes against, so it stays JSON even
+    for a browser. Each entry keeps only ``type``, ``loc`` and ``msg``:
+    pydantic also attaches ``input``, the rejected value itself, which for a
+    too-short password on ``/auth/register`` would send the password straight
+    back in the response body.
+    """
+    log.info("%s on %s", type(exc).__name__, request.url.path)
+    errors = [
+        {key: error[key] for key in _VALIDATION_ERROR_KEYS if key in error}
+        for error in exc.errors()
+    ]
+    return JSONResponse(_error_body(jsonable_encoder(errors), request), status_code=422)
+
+
+_VALIDATION_ERROR_KEYS = ("type", "loc", "msg")
 
 
 async def handle_unexpected_error(request: Request, exc: Exception) -> Response:
@@ -187,14 +197,15 @@ async def handle_unexpected_error(request: Request, exc: Exception) -> Response:
     )
 
 
-def register_exception_handlers(app: Veloce) -> None:
-    """Wire all three handlers onto the app. Call once, from create_app().
+def register_exception_handlers(app: FastAPI) -> None:
+    """Wire the handlers onto the app. Call once, from create_app().
 
-    Order of registration doesn't matter -- Veloce looks up a handler by the
-    raised exception's own MRO, not by registration order -- but the set
-    matters: ``HTTPException`` must be registered alongside ``Exception``, or
-    the broader handler shadows it (see the module docstring).
+    The catch-all is not registered here: see the module docstring and
+    ``app.main``.
     """
-    app.exception_handler(VouchError)(handle_vouch_error)
-    app.exception_handler(HTTPException)(handle_http_exception)
-    app.exception_handler(Exception)(handle_unexpected_error)
+    app.add_exception_handler(VouchError, handle_vouch_error)  # type: ignore[arg-type]
+    app.add_exception_handler(HTTPException, handle_http_exception)  # type: ignore[arg-type]
+    app.add_exception_handler(
+        RequestValidationError,
+        handle_validation_error,  # type: ignore[arg-type]
+    )
