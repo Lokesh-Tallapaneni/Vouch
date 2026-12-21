@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Annotated, cast
 
-from veloce import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 
 from app.core.security import SESSION_COOKIE_NAME, read_session_token
 from app.core.settings import Settings
@@ -65,7 +65,7 @@ async def get_session_claims(request: Request, settings: SettingsDep) -> Session
 
     Split out from ``get_current_account`` so the token is decoded exactly
     once per request and shared by every dependency that needs something out
-    of it -- Veloce caches a dependency's result for the lifetime of the
+    of it -- FastAPI caches a dependency's result for the lifetime of the
     request, so ``get_current_account`` and ``get_current_account_name`` both
     depending on this costs one decode, not two. Returns None for every
     untrustworthy token rather than raising, so a stale or tampered cookie
@@ -108,13 +108,11 @@ CurrentAccount = Annotated[Account | None, Depends(get_current_account)]
 async def require_account(account: CurrentAccount) -> Account:
     """Demand an authenticated account. Used by every write route.
 
-    Raises veloce's own ``HTTPException`` rather than a ``VouchError``
-    subclass: ``app.api.errors`` registers a dedicated ``HTTPException``
-    handler precisely so framework-native exceptions like this one keep
-    veloce's own correct rendering instead of being shadowed by the app's
-    broader ``Exception`` catch-all -- see that module's docstring. (This was
-    briefly not the case; ``tests/api/test_auth.py`` exercises this through a
-    real request rather than trusting that the raise "just works".)
+    Raises the framework's ``HTTPException`` rather than a ``VouchError``
+    subclass: a 401 is a deliberate, well-formed answer, and
+    ``app.api.errors``'s ``HTTPException`` handler renders it in the app's
+    error envelope. ``tests/api/test_auth.py`` exercises this through a real
+    request rather than trusting that the raise "just works".
     """
     if account is None:
         raise HTTPException(status_code=401, detail="Sign in to do that.")

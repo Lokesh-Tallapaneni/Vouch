@@ -31,7 +31,7 @@ import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from veloce import Veloce
+from fastapi import FastAPI
 
 from app.core.logging import configure_logging, get_logger
 from app.core.settings import get_settings
@@ -41,7 +41,7 @@ log = get_logger("lifespan")
 
 
 @asynccontextmanager
-async def lifespan(app: Veloce) -> AsyncGenerator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Start and stop process-wide resources."""
     settings = get_settings()
     configure_logging(settings)

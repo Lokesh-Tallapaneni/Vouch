@@ -16,8 +16,8 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from veloce import TestClient
-from veloce.exceptions import HTTPException
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 from app.core.exceptions import ResourceNotFoundError
 from app.core.settings import Settings

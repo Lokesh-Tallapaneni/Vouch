@@ -9,7 +9,7 @@ actually resolves. These hit the mount over HTTP instead.
 
 from __future__ import annotations
 
-from veloce import TestClient
+from fastapi.testclient import TestClient
 
 from app.main import create_app
 
@@ -27,7 +27,7 @@ def test_the_vendored_htmx_bundle_is_served() -> None:
     with TestClient(create_app()) as client:
         response = client.get("/static/js/htmx.min.js")
     assert response.status_code == 200
-    assert len(response.body) > 0
+    assert len(response.content) > 0
 
 
 def test_a_path_outside_the_mounted_directory_does_not_resolve() -> None:

@@ -6,8 +6,8 @@ import logging
 import time
 
 import pytest
-from veloce import encode_jwt
 
+from app.core.crypto import encode_jwt
 from app.core.security import (
     hash_account_password,
     issue_session_token,

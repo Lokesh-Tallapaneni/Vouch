@@ -16,10 +16,11 @@ HTML path redirects. Same rule, two audiences.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated, TypedDict
+from typing import Annotated, Literal, TypedDict
 
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import RedirectResponse, Response
 from pydantic import ValidationError
-from veloce import Form, RedirectResponse, Request, Response, Router
 
 from app.api.dependencies import (
     AccountServiceDep,
@@ -34,6 +35,7 @@ from app.api.dependencies import (
 )
 from app.core.exceptions import ResourceNotFoundError
 from app.core.security import SESSION_COOKIE_NAME, issue_session_token
+from app.middlewares.csrf import COOKIE_NAME as CSRF_COOKIE_NAME
 from app.models.account import Account, AccountCreate, Credentials, SessionClaims
 from app.models.person import PersonProfile, ProfileUpdate
 from app.models.referral import CompanyInsider, IntroductionRoute
@@ -41,7 +43,7 @@ from app.services.account_service import EmailAlreadyRegisteredError
 from app.services.person_service import PersonService
 from app.web.templating import templates
 
-router = Router(tags=["web"])
+router = APIRouter(tags=["web"])
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,23 +169,10 @@ def _group_insiders_by_first_hop(insiders: list[CompanyInsider]) -> list[_Inside
 #: (SearchService.suggest_companies), not from a list written down here.
 SUGGESTED_COMPANY_COUNT = 4
 
-#: Must match CSRFMiddleware's own default (app.main, `CSRFMiddleware()` with
-#: no override) -- there is no shared constant to import without touching
-#: app.main, so this is duplicated and named here deliberately rather than
-#: left as a bare string literal at each call site. See the Task 19 report.
-CSRF_COOKIE_NAME = "csrf_token"
-
-#: `Annotated[str, Form("")]` rather than the bare `field: str = Form("")`
-#: the veloce docs example uses: `Form` (like `Query`/`Path`/`Body`) is a
-#: plain class with no mypy-facing return-type trick (no plugin, no
-#: `@overload` lying that it returns `str`), so a bare default makes
-#: `mypy --strict` reject every one of these signatures with "incompatible
-#: default". Moving the marker into `Annotated`'s metadata slot -- the same
-#: PEP 593 form `app.api.dependencies` already uses for `Depends(...)` --
-#: keeps the parameter's real static type as `str` and hands `Form("")`
-#: to veloce only, which reads markers out of `Annotated.__metadata__` (see
-#: veloce's `_handler_plan.py`) exactly as it does the bare-default form.
-OptionalFormField = Annotated[str, Form("")]
+#: A form field that may be left blank. The ``= ""`` default sits on each
+#: parameter, because FastAPI rejects a default inside ``Form()`` when it is
+#: used through ``Annotated``.
+OptionalFormField = Annotated[str, Form()]
 
 _SESSION_COOKIE_MAX_AGE_SECONDS = 24 * 60 * 60
 
@@ -203,7 +192,7 @@ class _CookieFlags(TypedDict):
     path: str
     httponly: bool
     secure: bool
-    samesite: str
+    samesite: Literal["lax"]
 
 
 _SESSION_COOKIE_FLAGS: _CookieFlags = {
@@ -275,9 +264,9 @@ async def show_landing(
     best way in.
     """
     return templates.TemplateResponse(
+        request,
         "index.html",
         {
-            "request": request,
             "current_account": account,
             "current_account_name": display_name,
             "suggestions": await search.suggest_companies(viewer_id, limit=SUGGESTED_COMPANY_COUNT),
@@ -324,9 +313,9 @@ async def show_person(
     # (or silently failed) is indistinguishable from one that worked.
     just_saved = is_self and account is not None and request.query_params.get("saved") == "1"
     return templates.TemplateResponse(
+        request,
         "person.html",
         {
-            "request": request,
             "current_account": account,
             "current_account_name": display_name,
             "profile": profile,
@@ -355,9 +344,9 @@ async def show_company(
         viewer_id, company_name, max_hops=max_hops, limit=10
     )
     return templates.TemplateResponse(
+        request,
         "company.html",
         {
-            "request": request,
             "current_account": account,
             "current_account_name": display_name,
             "company": company_name,
@@ -382,8 +371,9 @@ async def show_network(
     each panel hx-get itself is what keeps this page from reading as hung.
     """
     return templates.TemplateResponse(
+        request,
         "network.html",
-        {"request": request, "current_account": account, "current_account_name": display_name},
+        {"current_account": account, "current_account_name": display_name},
     )
 
 
@@ -400,9 +390,9 @@ _SIGN_IN_REASONS: dict[str, str] = {
 @router.get("/sign-in")
 async def show_sign_in(request: Request) -> Response:
     return templates.TemplateResponse(
+        request,
         "sign_in.html",
         {
-            "request": request,
             "current_account": None,
             "current_account_name": None,
             "error": None,
@@ -418,8 +408,8 @@ async def submit_sign_in(
     accounts: AccountServiceDep,
     people: PersonServiceDep,
     settings: SettingsDep,
-    email: OptionalFormField,
-    password: OptionalFormField,
+    email: OptionalFormField = "",
+    password: OptionalFormField = "",
 ) -> Response:
     """Exchange credentials for a session cookie, or re-render with an error.
 
@@ -431,9 +421,9 @@ async def submit_sign_in(
         credentials = Credentials(email=email, password=password)
     except ValidationError:
         return templates.TemplateResponse(
+            request,
             "sign_in.html",
             {
-                "request": request,
                 "current_account": None,
                 "current_account_name": None,
                 "error": "Enter a valid email and password.",
@@ -446,9 +436,9 @@ async def submit_sign_in(
     account = await accounts.authenticate(credentials)
     if account is None:
         return templates.TemplateResponse(
+            request,
             "sign_in.html",
             {
-                "request": request,
                 "current_account": None,
                 "current_account_name": None,
                 "error": "Those credentials didn't match.",
@@ -482,9 +472,9 @@ async def _redisplay_selection(people: PersonService, person_id: str) -> PersonP
 @router.get("/sign-up")
 async def show_sign_up(request: Request) -> Response:
     return templates.TemplateResponse(
+        request,
         "sign_up.html",
         {
-            "request": request,
             "current_account": None,
             "current_account_name": None,
             "error": None,
@@ -501,9 +491,9 @@ async def submit_sign_up(
     accounts: AccountServiceDep,
     people: PersonServiceDep,
     settings: SettingsDep,
-    person_id: OptionalFormField,
-    email: OptionalFormField,
-    password: OptionalFormField,
+    person_id: OptionalFormField = "",
+    email: OptionalFormField = "",
+    password: OptionalFormField = "",
 ) -> Response:
     """Claim an existing person in the seeded network and sign in as them.
 
@@ -519,9 +509,9 @@ async def submit_sign_up(
         data = AccountCreate(email=email, password=password, person_id=person_id)
     except ValidationError as exc:
         return templates.TemplateResponse(
+            request,
             "sign_up.html",
             {
-                "request": request,
                 "current_account": None,
                 "current_account_name": None,
                 "error": exc.errors()[0]["msg"],
@@ -536,9 +526,9 @@ async def submit_sign_up(
         account = await accounts.register(data)
     except (EmailAlreadyRegisteredError, ResourceNotFoundError) as exc:
         return templates.TemplateResponse(
+            request,
             "sign_up.html",
             {
-                "request": request,
                 "current_account": None,
                 "current_account_name": None,
                 "error": exc.user_message,
@@ -589,9 +579,9 @@ async def show_profile_edit(
         return RedirectResponse("/sign-in?reason=profile", status_code=303)
     profile = await people.get_profile(account.person_id, viewer_id=account.person_id)
     return templates.TemplateResponse(
+        request,
         "profile_edit.html",
         {
-            "request": request,
             "current_account": account,
             # profile.name is the signed-in account holder's own name here
             # (person_id == account.person_id), so this reuses the fetch
@@ -609,10 +599,10 @@ async def submit_profile_edit(
     request: Request,
     account: RequiredAccount,
     people: PersonServiceDep,
-    name: OptionalFormField,
-    title: OptionalFormField,
-    seniority: OptionalFormField,
-    headline: OptionalFormField,
+    name: OptionalFormField = "",
+    title: OptionalFormField = "",
+    seniority: OptionalFormField = "",
+    headline: OptionalFormField = "",
 ) -> Response:
     """Apply a profile edit, then redirect.
 
@@ -636,9 +626,9 @@ async def submit_profile_edit(
     except ValidationError as exc:
         profile = await people.get_profile(account.person_id, viewer_id=account.person_id)
         return templates.TemplateResponse(
+            request,
             "profile_edit.html",
             {
-                "request": request,
                 "current_account": account,
                 "current_account_name": profile.name,
                 "profile": profile,

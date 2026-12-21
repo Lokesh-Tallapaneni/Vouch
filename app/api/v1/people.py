@@ -8,14 +8,14 @@ authorisation bug by construction rather than by check.
 
 from __future__ import annotations
 
-from veloce import Router
+from fastapi import APIRouter
 
 from app.api.dependencies import PersonServiceDep, RequiredAccount, SearchServiceDep, ViewerId
 from app.models.person import ProfileUpdate
 from app.schemas.common import AUTH_RESPONSES, ERROR_RESPONSES
 from app.schemas.person import PersonProfileResponse, PersonSummaryResponse, ProfileUpdateRequest
 
-router = Router(prefix="/people", tags=["people"])
+router = APIRouter(prefix="/people", tags=["people"])
 
 
 @router.get(

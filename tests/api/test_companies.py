@@ -10,7 +10,7 @@ serialises that way through a real request rather than through
 
 from __future__ import annotations
 
-from veloce import TestClient
+from fastapi.testclient import TestClient
 
 from app.api.dependencies import get_graph
 from app.main import create_app

@@ -9,7 +9,6 @@ license = { text = "MIT" }
 dependencies = [
     # Own ASGI framework. NOTE: the PyPI name is `veloceframework`; the name
     # `veloce` belongs to an unrelated Ray/PyTorch library.
-    "veloceframework==0.12.1",
     # Official Neo4j driver — CognoDB speaks openCypher over Bolt 5.x.
     "neo4j>=5.28,<6",
     "pydantic[email]>=2.9",
@@ -17,6 +16,9 @@ dependencies = [
     "python-dotenv>=1.0",
     "jinja2>=3.1",
     "uvicorn>=0.30",
+    "fastapi>=0.168.3",
+    "python-multipart>=0.0.37",
+    "pyjwt>=2.15.1",
 ]
 
 [dependency-groups]
@@ -25,6 +27,7 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "pytest-asyncio>=1.4.0",
+    "httpx2>=2.18.1",
 ]
 
 [tool.ruff]

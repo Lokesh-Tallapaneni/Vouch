@@ -14,10 +14,10 @@ module needs to know either detail.
 
 from __future__ import annotations
 
-from veloce import Router
+from fastapi import APIRouter
 
 from app.web import fragments, pages
 
-router = Router()
+router = APIRouter()
 router.include_router(pages.router)
 router.include_router(fragments.router)

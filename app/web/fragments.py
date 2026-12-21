@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from veloce import Request, Response, Router
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
 
 from app.api.dependencies import (
     NetworkServiceDep,
@@ -26,7 +27,7 @@ from app.core.exceptions import ResourceNotFoundError
 from app.models.network import BusFactorRisk
 from app.web.templating import templates
 
-router = Router(prefix="/fragments", tags=["fragments"])
+router = APIRouter(prefix="/fragments", tags=["fragments"])
 
 
 @router.get("/search")
@@ -54,7 +55,7 @@ async def search_fragment(
             for person in people
         ]
     return templates.TemplateResponse(
-        "_search_results.html", {"request": request, "results": results, "term": q}
+        request, "_search_results.html", {"results": results, "term": q}
     )
 
 
@@ -73,7 +74,7 @@ async def claim_search_fragment(
     """
     people = await search.search_people(q)
     return templates.TemplateResponse(
-        "_claim_search_results.html", {"request": request, "results": people, "term": q}
+        request, "_claim_search_results.html", {"results": people, "term": q}
     )
 
 
@@ -92,9 +93,7 @@ async def claim_select_fragment(
         selected = await people.get_profile(person_id, viewer_id=None)
     except ResourceNotFoundError:
         selected = None
-    return templates.TemplateResponse(
-        "_claim_block.html", {"request": request, "selected": selected}
-    )
+    return templates.TemplateResponse(request, "_claim_block.html", {"selected": selected})
 
 
 @router.get("/routes")
@@ -118,7 +117,7 @@ async def routes_fragment(
     """
     routes = await referrals.find_routes(viewer_id, target_id, max_hops=max_hops, limit=5)
     return templates.TemplateResponse(
-        "_routes.html", {"request": request, "routes": routes, "max_hops": max_hops}
+        request, "_routes.html", {"routes": routes, "max_hops": max_hops}
     )
 
 
@@ -132,7 +131,7 @@ async def brokers_fragment(request: Request, network: NetworkServiceDep) -> Resp
     faster bus-factor panel from appearing.
     """
     brokers = await network.find_brokers(limit=15)
-    return templates.TemplateResponse("_brokers.html", {"request": request, "brokers": brokers})
+    return templates.TemplateResponse(request, "_brokers.html", {"brokers": brokers})
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,6 +174,7 @@ async def bus_factor_risks_fragment(request: Request, network: NetworkServiceDep
     """The bus-factor panel, loaded lazily alongside brokers."""
     risks = await network.find_bus_factor_risks(limit=25)
     return templates.TemplateResponse(
+        request,
         "_bus_factor_risks.html",
-        {"request": request, "groups": _group_risks_by_project(risks)},
+        {"groups": _group_risks_by_project(risks)},
     )

@@ -10,7 +10,7 @@ endpoint where unlimited attempts are worth something to an attacker.
 from __future__ import annotations
 
 import pytest
-from veloce import TestClient
+from fastapi.testclient import TestClient
 
 from app.api.dependencies import get_graph
 from app.main import create_app

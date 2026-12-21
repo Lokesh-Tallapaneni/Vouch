@@ -1,7 +1,7 @@
 """API wire schemas.
 
 ``app/models/`` is the internal vocabulary the service layer speaks; this
-package is the wire contract -- what Veloce renders into the OpenAPI document
+package is the wire contract -- what FastAPI renders into the OpenAPI document
 and what request and response bodies actually are. A service never returns a
 schema, and a route never returns a model; routes convert at the boundary
 with ``Schema.model_validate(model, from_attributes=True)``. Keeping the two

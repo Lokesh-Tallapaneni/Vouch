@@ -55,7 +55,7 @@ class ProfileUpdateRequest(SchemaBase):
     """PATCH body. Every field optional; absent means "leave it alone".
 
     Rejects a whitespace-only value itself, at the wire boundary, rather than
-    leaving that to ``ProfileUpdate`` underneath. Veloce parses this schema
+    leaving that to ``ProfileUpdate`` underneath. FastAPI parses this schema
     from the request body as part of routing, before the handler runs -- a
     ``ValidationError`` raised here becomes the framework's own 422. Built
     manually inside a handler instead (as ``ProfileUpdate`` briefly was),

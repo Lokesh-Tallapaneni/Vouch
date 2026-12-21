@@ -1,9 +1,8 @@
-"""Self-hosted /docs and /redoc, replacing Veloce's own CDN-backed pages.
+"""Self-hosted /docs and /redoc, replacing the framework's CDN-backed pages.
 
-Veloce's built-in Swagger UI / ReDoc routes (``veloce.contrib.openapi``)
-pull swagger-ui.min.css / swagger-ui-bundle.min.js from cdnjs.cloudflare.com,
-redoc.standalone.js from unpkg.com, and bootstrap Swagger UI with an inline
-``<script>`` block. This app's CSP -- ``default-src 'self'``, no external
+The framework's built-in Swagger UI / ReDoc routes pull their CSS and
+JavaScript from a CDN and bootstrap Swagger UI with an inline ``<script>``
+block. This app's CSP -- ``default-src 'self'``, no external
 host, no ``unsafe-inline`` (see ``app.main``) -- blocks all three outright.
 The page still returned 200 (the HTML shipped fine); the browser refused
 every asset it needed to actually draw anything, so ``/docs`` rendered as a
@@ -13,11 +12,9 @@ caught that -- only a browser opening the page and reading its console.
 The fix is not to weaken the CSP for this one page. It's the same move
 already made for htmx and the webfonts: vendor the assets and serve them
 same-origin, so ``'self'`` already covers them with no policy change at all.
-The vendored files at ``app/static/vendor/`` are the *exact* bytes
-``veloce.contrib.openapi`` itself pins by version and Subresource Integrity
-hash (``_SWAGGER_UI_VERSION``/``_REDOC_VERSION`` below mirror its constants)
--- downloaded and verified against those hashes before being committed, so
-this trusts nothing veloce's own maintainers didn't already vet. The one
+The vendored files at ``app/static/vendor/`` are pinned release builds
+(``_SWAGGER_UI_VERSION``/``_REDOC_VERSION`` below), verified against their
+published Subresource Integrity hashes before being committed. The one
 piece that cannot simply be re-hosted as a static file is the inline
 ``SwaggerUIBundle(...)`` bootstrap call itself: that lives in
 ``app/static/vendor/docs-init.js`` instead, since ``'self'`` permits an
@@ -37,12 +34,10 @@ CSP Level 3 mechanism for exactly this situation, and not a policy
 weakening: unlike ``unsafe-inline`` it trusts nothing unconditionally, and
 unlike a host allowlist it is not a fixed, reusable value.
 
-Wire this in by passing ``docs_url=None, redoc_url=None`` to ``Veloce(...)``
+Wire this in by passing ``docs_url=None, redoc_url=None`` to ``FastAPI(...)``
 in ``app.main`` (so the framework's own routes never register) and calling
 :func:`register_docs_routes` afterward. ``openapi_url`` is untouched and
-keeps serving ``/openapi.json`` regardless -- Veloce registers that route
-whenever ``openapi_url`` is truthy, independent of ``docs_url``/``redoc_url``
-(see ``veloce/app/openapi.py``'s ``_setup_openapi``).
+keeps serving ``/openapi.json``.
 """
 
 from __future__ import annotations
@@ -50,13 +45,12 @@ from __future__ import annotations
 import html
 import secrets
 
-from veloce import HTMLResponse, Veloce
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 
-#: Mirror veloce.contrib.openapi's own pins -- documentation of which exact
-#: build app/static/vendor/'s files are, not something read at runtime. Bump
-#: together with the vendored files (and re-verify their SHA hashes against
-#: veloce's own _SWAGGER_UI_CSS_INTEGRITY / _SWAGGER_UI_JS_INTEGRITY /
-#: _REDOC_JS_INTEGRITY constants) if the version ever changes.
+#: Which exact builds app/static/vendor/'s files are -- documentation, not
+#: read at runtime. Bump together with the vendored files, re-verifying
+#: their published integrity hashes, if the version ever changes.
 _SWAGGER_UI_VERSION = "5.18.2"
 _REDOC_VERSION = "2.1.5"
 
@@ -102,10 +96,10 @@ _REDOC_HTML = """<!DOCTYPE html>
 </html>"""
 
 
-def register_docs_routes(app: Veloce, *, openapi_url: str = "/openapi.json") -> None:
+def register_docs_routes(app: FastAPI, *, openapi_url: str = "/openapi.json") -> None:
     """Register same-origin /docs and /redoc pages on `app`.
 
-    Call with `Veloce(docs_url=None, redoc_url=None, ...)` so this replaces
+    Call with `FastAPI(docs_url=None, redoc_url=None, ...)` so this replaces
     the framework's own CDN-backed routes rather than duplicating them.
     """
 
