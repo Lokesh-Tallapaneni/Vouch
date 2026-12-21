@@ -1,9 +1,7 @@
 """Password hashing and session tokens.
 
-Thin wrappers over Veloce's own primitives rather than a bespoke
-implementation: the framework already ships a vetted password hash and JWT
-codec, and rolling either by hand on an application that grades engineering
-hygiene is the wrong trade.
+Thin wrappers over ``app.core.crypto``: PyJWT for tokens and stdlib scrypt
+for passwords, both kept wire-compatible with the previous build.
 
 The wrappers exist so that (a) call sites never touch a JWT library directly,
 (b) every decode failure funnels into a single "return None" rather than five
@@ -18,8 +16,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from veloce import JWTError, decode_jwt, encode_jwt, hash_password, verify_password
-
+from app.core.crypto import JWTError, decode_jwt, encode_jwt, hash_password, verify_password
 from app.core.logging import get_logger
 from app.models.account import SessionClaims
 
@@ -47,7 +44,7 @@ def hash_account_password(raw: str) -> str:
 def verify_account_password(raw: str, hashed: str) -> bool:
     """Check a password against a stored hash.
 
-    Veloce's `verify_password(stored, candidate)` already returns False
+    `verify_password(stored, candidate)` already returns False
     (never raises) for a malformed `stored` value; the try/except is a second
     line of defence so a future change to that contract still can't turn a
     corrupted row into a 500 here. Because `verify_password` documents that it
@@ -99,9 +96,9 @@ def read_session_token(token: str, secret: str) -> SessionClaims | None:
     Catches `JWTError` specifically, not `Exception`: that is the complete,
     enumerable hierarchy `decode_jwt` raises for every way a *token* can be
     untrustworthy (bad signature, expiry, unsupported algorithm, malformed
-    segments, missing claims -- see `veloce.security.jwt`). It does not catch
+    segments, missing claims -- PyJWT's `PyJWTError` tree). It does not catch
     the plain `ValueError` `decode_jwt` raises for an empty algorithms
-    allow-list or an empty secret, which Veloce raises loudly on purpose:
+    allow-list or an empty secret, which `decode_jwt` raises loudly on purpose:
     those describe a misconfigured caller, not an untrustworthy token, and
     silently downgrading that to "signed out" would hide a real bug (e.g. an
     empty JWT secret) behind an ordinary-looking logged-out state.
