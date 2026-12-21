@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 
-from veloce import TestClient
+from fastapi.testclient import TestClient
 
 from app.api.dependencies import get_graph
 from app.core.security import (
@@ -35,7 +35,9 @@ PASSWORD = "correct horse battery"
 def _client(graph: FakeGraph) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_graph] = lambda: graph
-    return TestClient(app)
+    # https, because the session cookie is Secure: a real browser (and httpx)
+    # will not send it back over plain http.
+    return TestClient(app, base_url="https://testserver")
 
 
 def _csrf(client: TestClient) -> dict[str, str]:

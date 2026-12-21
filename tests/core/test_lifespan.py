@@ -9,7 +9,7 @@ itself depend on the thing it is proving unnecessary.
 from __future__ import annotations
 
 import pytest
-from veloce import Veloce
+from fastapi import FastAPI
 
 from app.core.lifespan import lifespan
 
@@ -40,7 +40,7 @@ async def test_the_probe_is_skipped_when_the_flag_is_set(
     recording_graph: _RecordingGraphClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("VOUCH_SKIP_STARTUP_PROBE", "1")
-    app = Veloce()
+    app = FastAPI()
     async with lifespan(app):
         assert recording_graph.check_called is False
     assert recording_graph.closed is True
@@ -50,7 +50,7 @@ async def test_the_probe_still_runs_when_the_flag_is_absent(
     recording_graph: _RecordingGraphClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("VOUCH_SKIP_STARTUP_PROBE", raising=False)
-    app = Veloce()
+    app = FastAPI()
     async with lifespan(app):
         assert recording_graph.check_called is True
     assert recording_graph.closed is True

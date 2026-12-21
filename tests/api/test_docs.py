@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 
-from veloce import TestClient
+from fastapi.testclient import TestClient
 
 from app.main import create_app
 

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import pytest
-from veloce import Router, TestClient
+from fastapi import APIRouter
+from fastapi.testclient import TestClient
 
 from app.api.dependencies import RequiredAccount, get_account_service, get_graph
 from app.core.security import SESSION_COOKIE_NAME, hash_account_password, read_session_token
@@ -83,7 +84,7 @@ def test_login_with_valid_credentials_sets_an_httponly_cookie(client_and_graph) 
     assert response.status_code == 200
     cookie = response.headers["set-cookie"]
     assert SESSION_COOKIE_NAME in cookie
-    assert "HttpOnly" in cookie and "SameSite=Lax" in cookie
+    assert "HttpOnly" in cookie and "samesite=lax" in cookie.lower()
 
 
 def test_the_session_cookie_carries_every_flag_the_browser_needs(client_and_graph) -> None:
@@ -99,7 +100,7 @@ def test_the_session_cookie_carries_every_flag_the_browser_needs(client_and_grap
     assert f"{SESSION_COOKIE_NAME}=" in cookie
     assert "HttpOnly" in cookie
     assert "Secure" in cookie
-    assert "SameSite=Lax" in cookie
+    assert "samesite=lax" in cookie.lower()  # attribute values are case-insensitive
     assert "Path=/" in cookie
 
 
@@ -192,7 +193,7 @@ def test_logout_clears_the_cookie_with_the_same_flags_it_was_set_with(client_and
     assert "Max-Age=0" in cookie
     assert "Secure" in cookie
     assert "HttpOnly" in cookie
-    assert "SameSite=Lax" in cookie
+    assert "samesite=lax" in cookie.lower()  # attribute values are case-insensitive
     assert "Path=/" in cookie
 
 
@@ -304,7 +305,7 @@ def test_require_account_rejects_an_unauthenticated_write() -> None:
     since the same shadowing would otherwise hit every future write route's
     validation errors too, not just this one.
     """
-    probe_router = Router(prefix="/test-only")
+    probe_router = APIRouter(prefix="/test-only")
 
     @probe_router.post("/write", include_in_schema=False)
     async def _protected_write(account: RequiredAccount) -> dict[str, bool]:

@@ -13,8 +13,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from veloce import TestClient
-from veloce.exceptions import HTTPException, RequestValidationError
+from fastapi import HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.testclient import TestClient
 
 from app.core.exceptions import (
     GraphUnavailableError,
@@ -29,7 +30,7 @@ from app.services.account_service import EmailAlreadyRegisteredError
 def _client_raising(path: str, make_exc: Callable[[], BaseException]) -> TestClient:
     """Build a real app via create_app() and add one route that always raises.
 
-    Going through create_app() (rather than a bare Veloce()) proves the
+    Going through create_app() (rather than a bare FastAPI()) proves the
     handlers registered there -- not a hand-rolled stand-in -- are what
     actually catches the error.
     """
