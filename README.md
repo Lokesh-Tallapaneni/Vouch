@@ -525,7 +525,8 @@ app/
 ├── core/                   # cross-cutting concerns
 │   ├── settings.py         # env -> validated pydantic Settings, fail-fast at boot
 │   ├── exceptions.py       # the error taxonomy (see Operations, below)
-│   ├── security.py         # password hashing, JWT session tokens
+│   ├── security.py         # session tokens and password checks, as the app uses them
+│   ├── crypto.py           # PyJWT + stdlib scrypt underneath security.py
 │   ├── logging.py          # structured logging, one place configures handlers
 │   └── lifespan.py         # builds the graph client on startup, closes it on shutdown
 ├── db/
@@ -534,6 +535,8 @@ app/
 ├── models/                 # internal domain types
 ├── schemas/                 # request/response shapes at the HTTP boundary
 ├── services/                # query results -> domain models. No Cypher above this layer.
+├── middlewares/             # proxy fix, request ids, access log, security headers,
+│                            #   CSP, CSRF, rate limiting, catch-all -- one per module
 ├── api/
 │   ├── dependencies.py      # get_graph / get_current_account -> Annotated aliases
 │   ├── health.py            # /health, /ready -- deliberately unversioned
@@ -548,11 +551,8 @@ contain no Cypher; `db/` imports nothing HTTP-shaped. That's not a style
 preference — it's what makes "no string-concatenated Cypher" a claim you can
 verify by grepping one directory instead of the whole codebase.
 
-**Veloce**, the ASGI framework this runs on, is my own published framework —
-stated here as a fact, not a boast, because it's the reason I can defend
-every layer of this stack in an interview, not only the application code
-sitting on top of it. It's why the graph client is written against
-`AsyncGraphDatabase` throughout: Veloce is ASGI, so a synchronous driver call
+**FastAPI** is the web framework. It's ASGI, which is why the graph client is
+written against `AsyncGraphDatabase` throughout: a synchronous driver call
 inside a route handler would block the whole event loop for the duration of
 every query, and one slow traversal would freeze every other in-flight
 request.
