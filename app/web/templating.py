@@ -24,7 +24,7 @@ from __future__ import annotations
 from hashlib import blake2b
 from pathlib import Path
 
-from veloce import Jinja2Templates
+from fastapi.templating import Jinja2Templates
 
 from app.web.intro_message import build_intro_message
 
